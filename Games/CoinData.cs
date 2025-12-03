@@ -1,10 +1,7 @@
 ﻿using Newtonsoft.Json;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using System.Drawing;
 using Telegram.Bot;
+using Telegram.Bot.Exceptions;
 using Telegram.Bot.Types;
 
 namespace CyberPupsekBot.Games
@@ -52,7 +49,7 @@ namespace CyberPupsekBot.Games
         }
         internal static async Task GetAmount(Update upd, ITelegramBotClient bot)
         {
-            if (upd.Message.Text.ToLower().StartsWith("/mycoins"))
+            if (upd.Message.Text.ToLower().StartsWith("/mycoins") || upd.Message.Text.ToLower().StartsWith("/coins"))
             {
                 int coins;
                 var dataCoin = ReadFile().FirstOrDefault(obj => obj.UserId == upd.Message.From.Id);
@@ -64,8 +61,44 @@ namespace CyberPupsekBot.Games
                 {
                     coins = 0;
                 }
-                await bot.SendTextMessageAsync(upd.Message.Chat.Id, "@" + upd.Message.From.Username + $", у вас {coins} монет");
+                if (upd.Message.From.Username != null)
+                {
+                    try
+                    {
+                        await bot.SendTextMessageAsync(upd.Message.Chat.Id, $"@{upd.Message.From.Username}, у вас {coins} монет");
+                    }
+                    catch(ApiRequestException e)
+                    {
+                        await bot.SendTextMessageAsync(upd.Message.Chat.Id, $"Начните диалог с ботом в личных сообщениях для корректной работы. \n\t@syber_pupsek_bot");
+                        await bot.SendTextMessageAsync(upd.Message.Chat.Id, $"У вас {coins} монет");
+                    }
+                }
+                else
+                    await bot.SendTextMessageAsync(upd.Message.Chat.Id, "@" + upd.Message.From.Username + $", у вас {coins} монет");
             }
+        }
+        internal static async Task<int> GetAmount(Update upd)
+        {
+            int coins;
+            CoinData dataCoin;
+            try
+            {
+                dataCoin = ReadFile().First(obj => obj.UserId == upd.Message.From.Id);
+            }
+            catch (NullReferenceException e)
+            {
+                dataCoin = ReadFile().FirstOrDefault(obj => obj.UserId == upd.CallbackQuery.From.Id);
+            }
+
+            if (dataCoin != null)
+            {
+                coins = dataCoin.Coins;
+            }
+            else
+            {
+                coins = 0;
+            }
+            return coins;
         }
 
         internal static List<CoinData> ReadFile()
@@ -111,12 +144,14 @@ namespace CyberPupsekBot.Games
 
         internal static List<CoinData> UpdateList(int coinDiff, int spentDiff, long id)
         {
-            globalCoinList.First(e => e.UserId == id).Coins += coinDiff;
-            if (globalCoinList.First(e => e.UserId == id).Coins < 0)
-                globalCoinList.First(e => e.UserId == id).Coins = 0;
-            globalCoinList.First(e => e.UserId == id).CoinsSpent += spentDiff;
-            if (globalCoinList.First(e => e.UserId == id).CoinsSpent < 0)
-                globalCoinList.First(e => e.UserId == id).CoinsSpent = 0;
+            var gcI = globalCoinList.First(e => e.UserId == id);
+
+            gcI.Coins += coinDiff;
+            if (gcI.Coins < 0)
+                gcI.Coins = 0;
+            gcI.CoinsSpent += spentDiff;
+            if (gcI.CoinsSpent < 0)
+                gcI.CoinsSpent = 0;
 
             System.IO.File.WriteAllText("CoinInfo.json", JsonConvert.SerializeObject(globalCoinList));
             return globalCoinList;
