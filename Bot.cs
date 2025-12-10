@@ -16,6 +16,23 @@ namespace Bot
     {
         internal static ITelegramBotClient bot = new TelegramBotClient("6038220012:AAFtvZFgGTRDsYTPX5wS7FAu4ANWGORIk4Y");
         static bool timerExpired = true;
+
+        // Birthday configuration: (Month, Day, Name, Message)
+        private static readonly List<(int Month, int Day, string Name, string Message)> Birthdays = new()
+        {
+            (8, 16, "Alikh", "С ДНЮХОЙ АЛИХАНЧИК!!!!!!!!!!!!!"),
+            (7, 6, "Zhanik", "ЖАНИК С ДРШКОЙ, МЫ ТЕБЯ ЛЮБИМ!!!!!!!!!!!!!!!!!!!!"),
+            (7, 1, "Hamza", "ХАМЗИКА С ДНЕМ ПОЯВЛЕНИЯ!!!!!!!!!!!!!"),
+            (6, 14, "Vova", "У ВОВАНЧИКА ДР!!!!!!!!!!!!!!!!!!"),
+            (6, 22, "Duman", "ДУМАНЧИК, С ДНЕМ РОЖДЕНИЯ!!!!!!!!!!!!!!!"),
+            (3, 19, "Nurba", "НУРБОБА, С ДРШКОЙ РОДНОЙ!!!!!!!!!!!!!!!!!!!"),
+            (8, 17, "Raha", "РАХА, С ДНЕМ РОЖДЕНИЯ!!!!!!!!!!!!!!!!!!!!!"),
+            (11, 25, "Dima", "С ДНЕМ РОЖДЕНИЯ ДИМООООООООООООООООООН!!!!!!!!!!!!!!!!!"),
+            (5, 25, "Era", "ЕРА, ТЫ СТАЛ СТАРЕЕ!!!!!!!!!!!!!!!!!!!!!!!!!!!"),
+            (11, 21, "Artem", "СДР тёма")
+        };
+
+        private const long DEFAULT_CHAT_ID = -1001729685476;
         public static async Task HandleUpdateAsync(ITelegramBotClient botClient, Update update, CancellationToken cancellationToken)
         {
                 await CheckDateAndSendMessage(bot);
@@ -55,8 +72,8 @@ namespace Bot
                     {
                         if (update.Message.From.Id == 815655901 && Admin.RIsDeletable == true)
                         {
-                            await botClient.BanChatMemberAsync(-1001729685476, 815655901);
-                            await botClient.SendTextMessageAsync(-1001729685476, "Пока, " + update.Message.From.Username);
+                            await botClient.BanChatMemberAsync(DEFAULT_CHAT_ID, 815655901);
+                            await botClient.SendTextMessageAsync(DEFAULT_CHAT_ID, "Пока, " + update.Message.From.Username);
                         }
 
                         if (update.Message.Text is not null)
@@ -115,60 +132,19 @@ namespace Bot
         }
         static async Task CheckDateAndSendMessage(ITelegramBotClient botClient)
         {
-            if(timerExpired == true)
+            if (timerExpired)
             {
                 DateTime currentDate = DateTime.Now;
-                DateTime Alikh = new DateTime(2024, 8, 16); //должен создаваться только 1 объект класса и меняться значения
-                DateTime Zhanik = new DateTime(2024, 7, 6);
-                DateTime Hamza = new DateTime(2024, 7, 1);
-                DateTime Vova = new DateTime(2024, 6, 14);
-                DateTime Duman = new DateTime(2024, 6, 22);
-                DateTime Nurba = new DateTime(2024, 3, 19);
-                DateTime Raha = new DateTime(2024, 8, 17);
-                DateTime Dima = new DateTime(2024, 11, 25);
-                DateTime Era = new DateTime(2024, 5, 25);
-                DateTime Artem = new DateTime(2024, 11, 21);
 
-                if (currentDate.Date.Month == Alikh.Date.Month && currentDate.Date.Day == Alikh.Date.Day)
+                // Check if today matches any birthday
+                var todaysBirthday = Birthdays.FirstOrDefault(b =>
+                    b.Month == currentDate.Month && b.Day == currentDate.Day);
+
+                if (todaysBirthday != default)
                 {
-                    await botClient.SendTextMessageAsync(-1001729685476, "С ДНЮХОЙ АЛИХАНЧИК!!!!!!!!!!!!!");
+                    await botClient.SendTextMessageAsync(DEFAULT_CHAT_ID, todaysBirthday.Message);
                 }
-                else if (currentDate.Date.Month == Hamza.Date.Month && currentDate.Date.Day == Hamza.Date.Day)
-                {
-                    await botClient.SendTextMessageAsync(-1001729685476, "ХАМЗИКА С ДНЕМ ПОЯВЛЕНИЯ!!!!!!!!!!!!!");
-                }
-                else if (currentDate.Date.Month == Vova.Date.Month && currentDate.Date.Day == Vova.Date.Day)
-                {
-                    await botClient.SendTextMessageAsync(-1001729685476, "У ВОВАНЧИКА ДР!!!!!!!!!!!!!!!!!!");
-                }
-                else if (currentDate.Date.Month == Zhanik.Date.Month && currentDate.Date.Day == Zhanik.Date.Day)
-                {
-                    await botClient.SendTextMessageAsync(-1001729685476, "ЖАНИК С ДРШКОЙ, МЫ ТЕБЯ ЛЮБИМ!!!!!!!!!!!!!!!!!!!!");
-                }
-                else if (currentDate.Date.Month == Duman.Date.Month && currentDate.Date.Day == Duman.Date.Day)
-                {
-                    await botClient.SendTextMessageAsync(-1001729685476, "ДУМАНЧИК, С ДНЕМ РОЖДЕНИЯ!!!!!!!!!!!!!!!");
-                }
-                else if (currentDate.Date.Month == Nurba.Date.Month && currentDate.Date.Day == Nurba.Date.Day)
-                {
-                    await botClient.SendTextMessageAsync(-1001729685476, "НУРБОБА, С ДРШКОЙ РОДНОЙ!!!!!!!!!!!!!!!!!!!");
-                }
-                else if (currentDate.Date.Month == Raha.Date.Month && currentDate.Date.Day == Raha.Date.Day)
-                {
-                    await botClient.SendTextMessageAsync(-1001729685476, "РАХА, С ДНЕМ РОЖДЕНИЯ!!!!!!!!!!!!!!!!!!!!!");
-                }
-                else if (currentDate.Date.Month == Dima.Date.Month && currentDate.Date.Day == Dima.Date.Day)
-                {
-                    await botClient.SendTextMessageAsync(-1001729685476, "С ДНЕМ РОЖДЕНИЯ ДИМООООООООООООООООООН!!!!!!!!!!!!!!!!!");
-                }
-                else if (currentDate.Date.Month == Era.Date.Month && currentDate.Date.Day == Era.Date.Day)
-                {
-                    await botClient.SendTextMessageAsync(-1001729685476, "ЕРА, ТЫ СТАЛ СТАРЕЕ!!!!!!!!!!!!!!!!!!!!!!!!!!!");
-                }
-                else if (currentDate.Date.Month == Artem.Date.Month && currentDate.Date.Day == Artem.Date.Day)
-                {
-                    await botClient.SendTextMessageAsync(-1001729685476, "СДР тёма");
-                }
+
                 timerExpired = false;
                 Timer timer = new Timer(TimerCallback, null, TimeSpan.FromDays(1), TimeSpan.FromMilliseconds(-1));
             }

@@ -13,18 +13,46 @@ namespace CyberPupsekBot.Games
     internal class Roulette
     {
         static readonly ITelegramBotClient bot = new TelegramBotClient("6038220012:AAFtvZFgGTRDsYTPX5wS7FAu4ANWGORIk4Y");
+
+        // Game configuration constants
+        private const int MIN_PLAYERS = 2;
+        private const int MAX_PLAYERS = 6;
+        private const int CHAMBER_SIZE = 6;
+        private const int REAL_BULLETS_COUNT = 1;
+        private const int SHOT_DELAY_MS = 2000;
+        private const int RELOAD_DELAY_MS = 5000;
+        private const int RELOAD_MESSAGE_DELAY_MS = 2000;
+
+        // Game description text
+        private const string GAME_DESCRIPTION = "Игра: Русская рулетка\n\n" +
+            "Соберите от 2 до 6 пользователей и начните игру. " +
+            "Каждый игрок по очереди нажимает на кнопку \"Выстрелить\" " +
+            "после чего появляется сообщение о том убил ли себя игрок или нет.\n\n" +
+            "Если один из игроков умирает, далее игра продолжается, но уже без убитого игрока. " +
+            "После того как все кроме одного игрока умерли, игра завершается.\n\n" +
+            "Побеждает тот кто не погиб. Удачи в игре!";
+
+        private const string GAME_RULES_SHORT = "Игра: Русская рулетка\n" +
+            "Правила: Каждый игрок по очереди нажимает на кнопку \"Выстрелить\". " +
+            "Раунд длится до первой смерти. Далее игра продолжается, но уже без убитого игрока. " +
+            "Игра продолжается до того как умрут все, кроме одного.";
+
         [JsonProperty]
         static public List<GameModel>? gameList = new List<GameModel>();
+
         static InlineKeyboardButton[][] keyboardBasic = new[]
-{
-                        new[] { new InlineKeyboardButton("btn1") { Text = "Присоединиться", CallbackData = "join_rgame" } },
-                        new[] { new InlineKeyboardButton("btn2") { Text = "Выйти", CallbackData = "cancel_rgame" } }
-                    };
+        {
+            new[] { new InlineKeyboardButton("btn1") { Text = "Присоединиться", CallbackData = "join_rgame" } },
+            new[] { new InlineKeyboardButton("btn2") { Text = "Выйти", CallbackData = "cancel_rgame" } }
+        };
+
         static InlineKeyboardButton[][] keyboardStart = new[]
-                        { new[] { new InlineKeyboardButton("btn1") { Text = "Присоединиться", CallbackData = "join_rgame" } },
-                          new[] { new InlineKeyboardButton("btn2") { Text = "Выйти", CallbackData = "cancel_rgame" } },
-                          new[] { new InlineKeyboardButton("btn3") { Text = "Начать", CallbackData = "start_rgame"} }
-                        };
+        {
+            new[] { new InlineKeyboardButton("btn1") { Text = "Присоединиться", CallbackData = "join_rgame" } },
+            new[] { new InlineKeyboardButton("btn2") { Text = "Выйти", CallbackData = "cancel_rgame" } },
+            new[] { new InlineKeyboardButton("btn3") { Text = "Начать", CallbackData = "start_rgame"} }
+        };
+
         static InlineKeyboardButton[][] keyboardGame = new[]
         {
             new [] { new InlineKeyboardButton("btn1") { Text = "Выстрелить", CallbackData = "shoot_rgame"} }
@@ -38,14 +66,15 @@ namespace CyberPupsekBot.Games
                 if (!gameList.Any(gm => gm.GameId == update.Message.Chat.Id) || gameList.First(gm => gm.GameId == update.Message.Chat.Id).Status == "Finished")
                 {
                     InlineKeyboardMarkup markup = new InlineKeyboardMarkup(keyboardBasic);
-                    var message = await bot.SendTextMessageAsync(update.Message.Chat.Id, "Игра: Русская рулетка\n\nСоберите от 2 до 6 пользователей и начните игру. Каждый игрок по очереди нажимает на кнопку \"Выстрелить\" после чего появляется сообщение о том убил ли себя игрок или нет.\n\nЕсли один из игроков умирает, далее игра продолжается, но уже без убитого игрока. После того как все кроме одного игрока умерли, игра завершается.\n\nПобеждает тот кто не погиб. Удачи в игре!", replyMarkup: markup, cancellationToken: cts);
+                    var message = await bot.SendTextMessageAsync(update.Message.Chat.Id, GAME_DESCRIPTION, replyMarkup: markup, cancellationToken: cts);
+
                     GameModel gm = new GameModel
                     {
                         RootMessageId = message.MessageId,
                         GameId = update.Message.Chat.Id,
                         Round = 1,
-                        Bullets = Bullet.CreateBulletPack(6, 1),
-                        generalRounds = 6,
+                        Bullets = Bullet.CreateBulletPack(CHAMBER_SIZE, REAL_BULLETS_COUNT),
+                        generalRounds = CHAMBER_SIZE,
                         UserNames = new List<string>() { update.Message.From.Username },
                         Ids = new List<long>() { update.Message.From.Id },
                         Status = "Joining"
@@ -54,13 +83,9 @@ namespace CyberPupsekBot.Games
                     UpdateFile();
                     gameList = ReadFile();
 
-                    StringBuilder sb = new StringBuilder();
-                    foreach (var item in gm.UserNames)
-                    {
-                        sb.Append("@" + item.ToString());
-                        sb.Append('\n');
-                    }
-                    await bot.EditMessageTextAsync(update.Message.Chat.Id, message.MessageId, "Игра: Русская рулетка\n\nСоберите от 2 до 6 пользователей и начните игру. Каждый игрок по очереди нажимает на кнопку \"Выстрелить\" после чего появляется сообщение о том убил ли себя игрок или нет.\n\nЕсли один из игроков умирает, далее игра продолжается, но уже без убитого игрока. После того как все кроме одного игрока умерли, игра завершается.\n\nПобеждает тот кто не погиб. Удачи в игре!\n" + sb, replyMarkup: markup, cancellationToken: cts);
+                    string playersList = BuildPlayersList(gm.UserNames);
+                    await bot.EditMessageTextAsync(update.Message.Chat.Id, message.MessageId,
+                        $"{GAME_DESCRIPTION}\n{playersList}", replyMarkup: markup, cancellationToken: cts);
                 }
                 else
                 {
@@ -70,22 +95,33 @@ namespace CyberPupsekBot.Games
                         await bot.EditMessageReplyMarkupAsync(gameInstance.GameId, gameInstance.RootMessageId);
                         await bot.SendTextMessageAsync(update.Message.Chat.Id, "Игра была закончена.\nЧтобы начать новую введите команду /rgame");
                     }
-                    catch (Exception ex) { }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"Error finishing previous game: {ex.Message}");
+                    }
+
                     try
                     {
                         gameList.Remove(gameList.FirstOrDefault(gm => gm.GameId == update.Message.Chat.Id));
                         System.IO.File.WriteAllText("GameFile.json", JsonConvert.SerializeObject(gameList));
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"Error removing game from list: {ex.Message}");
+                    }
                 }
             }
         }
 
+        /// <summary>
+        /// Handles a player joining the game
+        /// </summary>
         static internal async Task UpdateGameEventJoin(GameModel gm, Update upd)
         {
             if(gm.UserNames is not null)
             {
-                if (gm.UserNames.Count < 6)
+                // Only allow joining if under max player limit
+                if (gm.UserNames.Count < MAX_PLAYERS)
                 {
                     if (!gm.UserNames.Contains(upd.CallbackQuery.From.Username))
                     {
@@ -96,24 +132,28 @@ namespace CyberPupsekBot.Games
                         UpdateFile();
                     }
                 }
+
+                // Enable start button once minimum players joined
                 if (gm.UserNames.Count > 1)
                 {
                     try
                     {
-                        StringBuilder sb = new StringBuilder();
-                        foreach (var item in gm.UserNames)
-                        {
-                            sb.Append("@" + item.ToString());
-                            sb.Append('\n');
-                        }
-                        await bot.EditMessageTextAsync(upd.CallbackQuery.Message.Chat.Id, gm.RootMessageId, "Игра: Русская рулетка\n\nСоберите от 2 до 6 пользователей и начните игру. Каждый игрок по очереди нажимает на кнопку \"Выстрелить\" после чего появляется сообщение о том убил ли себя игрок или нет.\n\nЕсли один из игроков умирает, далее игра продолжается, но уже без убитого игрока. После того как все кроме одного игрока умерли, игра завершается.\n\nПобеждает тот кто не погиб. Удачи в игре!\n\nСписок игроков: \n" + sb, replyMarkup: keyboardStart);
+                        string playersList = BuildPlayersList(gm.UserNames);
+                        await bot.EditMessageTextAsync(upd.CallbackQuery.Message.Chat.Id, gm.RootMessageId,
+                            $"{GAME_DESCRIPTION}\n\nСписок игроков: \n{playersList}", replyMarkup: keyboardStart);
                         await bot.EditMessageReplyMarkupAsync(upd.CallbackQuery.Message.Chat.Id, gm.RootMessageId, keyboardStart);
                     }
-                    catch (Exception ex) { }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"Error updating game join message: {ex.Message}");
+                    }
                 }
             }
         }
 
+        /// <summary>
+        /// Handles a player leaving the game before it starts
+        /// </summary>
         static internal async Task UpdateGameEventCancel(GameModel gm, Update upd)
         {
             gameList = ReadFile();
@@ -127,17 +167,16 @@ namespace CyberPupsekBot.Games
                     gameList.First(gm => gm.GameId == upd.CallbackQuery.Message.Chat.Id).Ids = gm.Ids;
                     UpdateFile();
 
-                    StringBuilder sb = new StringBuilder();
-                    foreach (var item in gm.UserNames)
-                    {
-                        sb.Append( "@" + item.ToString());
-                        sb.Append('\n');
-                    }
+                    string playersList = BuildPlayersList(gm.UserNames);
                     try
                     {
-                        await bot.EditMessageTextAsync(upd.CallbackQuery.Message.Chat.Id, gm.RootMessageId, "Игра: Русская рулетка\nПравила: Каждый игрок по очереди нажимает на кнопку \"Выстрелить\". Раунд длится до первой смерти. Далее игра продолжается, но уже без убитого игрока. Игра продолжается до того как умрут все, кроме одного." + "\n" + "Список игроков:" + "\n" + sb, replyMarkup: keyboardBasic);
+                        await bot.EditMessageTextAsync(upd.CallbackQuery.Message.Chat.Id, gm.RootMessageId,
+                            $"{GAME_RULES_SHORT}\nСписок игроков:\n{playersList}", replyMarkup: keyboardBasic);
                     }
-                    catch (Exception ex) { }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"Error updating game cancel message: {ex.Message}");
+                    }
 
                     if (gm.UserNames.Count == 0)
                     {
@@ -146,7 +185,10 @@ namespace CyberPupsekBot.Games
                             await bot.DeleteMessageAsync(upd.CallbackQuery.Message.Chat.Id, gm.RootMessageId);
                             await bot.SendTextMessageAsync(upd.CallbackQuery.Message.Chat.Id, "Игра отменена");
                         }
-                        catch (Exception ex) { }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"Error deleting game when all players left: {ex.Message}");
+                        }
                         gameList.Remove(gameList.First(gm => gm.GameId == upd.CallbackQuery.Message.Chat.Id));
                         UpdateFile();
                     }
@@ -158,27 +200,76 @@ namespace CyberPupsekBot.Games
             }
         }
 
-        static internal List<GameModel> ReadFile() //достает список из файла
+        /// <summary>
+        /// Reads the game list from the JSON file
+        /// </summary>
+        static internal List<GameModel> ReadFile()
         {
             try
             {
                 var lines = System.IO.File.ReadAllText("GameFile.json");
                 var list = JsonConvert.DeserializeObject<List<GameModel>>(lines);
-                if(list != null)
-                    return list;
-                else
-                    return new List<GameModel> { };
+                return list ?? new List<GameModel>();
             }
-            catch (Exception ex) { return new List<GameModel>(); }
+            catch (FileNotFoundException)
+            {
+                // File doesn't exist yet, return empty list
+                return new List<GameModel>();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error reading game file: {ex.Message}");
+                return new List<GameModel>();
+            }
         }
 
+        /// <summary>
+        /// Saves the current game list to the JSON file
+        /// </summary>
         static internal void UpdateFile()
         {
             var json = JsonConvert.SerializeObject(gameList);
             System.IO.File.WriteAllText("GameFile.json", json);
         }
 
-        static internal async Task UpdateGameEventStart(GameModel gm, Update upd, CancellationToken cts) //старт игры
+        /// <summary>
+        /// Builds a formatted string with the list of players
+        /// </summary>
+        private static string BuildPlayersList(List<string> userNames)
+        {
+            if (userNames == null || !userNames.Any())
+                return string.Empty;
+
+            StringBuilder sb = new StringBuilder();
+            foreach (var userName in userNames)
+            {
+                sb.Append($"@{userName}\n");
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// Calculates coin reward for winner and penalty for death based on player count
+        /// </summary>
+        /// <returns>Tuple of (winReward, deathPenalty)</returns>
+        private static (int winReward, int deathPenalty) CalculateCoinValues(int playerCount)
+        {
+            return playerCount switch
+            {
+                1 => (1, 1),
+                2 => (2, 1),
+                3 => (3, 1),
+                4 => (4, 2),
+                5 => (5, 2),
+                6 => (6, 3),
+                _ => (1, 1) // Default fallback
+            };
+        }
+
+        /// <summary>
+        /// Starts the game after enough players have joined
+        /// </summary>
+        static internal async Task UpdateGameEventStart(GameModel gm, Update upd, CancellationToken cts)
         {
             await bot.SendTextMessageAsync(gm.GameId, "Заряжайте револьвер!");
             await bot.EditMessageReplyMarkupAsync(gm.GameId, gm.RootMessageId);
@@ -195,24 +286,18 @@ namespace CyberPupsekBot.Games
             StringBuilder sb = new StringBuilder();
             var mes = await bot.SendTextMessageAsync(gm.GameId, "Очередь игрока: @" + gm.TurnUsername, replyMarkup: markup, cancellationToken: cts);
 
-            int coinAmount = 1;
-            int coinLoss = 1;
-            switch (gmI.Ids.Count)
-            {
-                case 1: coinAmount = 1; coinLoss = 1; break;
-                case 2: coinAmount = 2; coinLoss = 1; break;
-                case 3: coinAmount = 3; coinLoss = 1; break;
-                case 4: coinAmount = 4; coinLoss = 2; break;
-                case 5: coinAmount = 5; coinLoss = 2; break;
-                case 6: coinAmount = 6; coinLoss = 3; break;
-            }
-            gmI.AppendCoins = coinAmount;
-            gmI.RemoveCoins = coinLoss;
+            // Calculate coin rewards/penalties based on number of players
+            (int winReward, int deathPenalty) = CalculateCoinValues(gmI.Ids.Count);
+            gmI.AppendCoins = winReward;
+            gmI.RemoveCoins = deathPenalty;
 
             gmI.RootMessageId = mes.MessageId;
             UpdateFile();
         }
 
+        /// <summary>
+        /// Processes a player's turn when they attempt to shoot
+        /// </summary>
         static internal async Task TryShooting(GameModel gm, Update upd, CancellationToken cts)
         {
             if (gm.Ids.Count > 0)
@@ -225,16 +310,21 @@ namespace CyberPupsekBot.Games
                     {
                         await bot.EditMessageReplyMarkupAsync(gmI.GameId, gmI.RootMessageId);
                     }
-                    catch (Exception ex) { }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"Error editing message markup: {ex.Message}");
+                    }
+
                     if (gm.Bullets[gm.indexBullets].IsReal == false)
                     {
-                        Thread.Sleep(2000);
+                        await Task.Delay(SHOT_DELAY_MS, cts);
                         await bot.SendTextMessageAsync(upd.CallbackQuery.Message.Chat.Id, "Патрон холостой");
                     }
                     else
                     {
-                        Thread.Sleep(2000);
-                        await bot.SendTextMessageAsync(upd.CallbackQuery.Message.Chat.Id, "Патрон реальный\n\nИгрок " + "@" + upd.CallbackQuery.From.Username + $" погиб\n-{gmI.RemoveCoins} монеты");
+                        await Task.Delay(SHOT_DELAY_MS, cts);
+                        await bot.SendTextMessageAsync(upd.CallbackQuery.Message.Chat.Id,
+                            $"Патрон реальный\n\nИгрок @{upd.CallbackQuery.From.Username} погиб\n-{gmI.RemoveCoins} монеты");
                         await CoinData.DecCoins(upd.CallbackQuery.From.Id, gmI.RemoveCoins);
                         gmI.UserNames.Remove(upd.CallbackQuery.From.Username);
                         gmI.Ids.Remove(upd.CallbackQuery.From.Id);
@@ -246,8 +336,9 @@ namespace CyberPupsekBot.Games
 
                     if (gmI.UserNames.Count == 1)
                     {
-                        Thread.Sleep(2000);
-                        var mes = await bot.SendTextMessageAsync(upd.CallbackQuery.Message.Chat.Id, "Игра окончена" + "\n" + "Победил: " + "@" + gmI.UserNames[0] + "\n" + $"Начислено: {gmI.AppendCoins} монет");
+                        await Task.Delay(SHOT_DELAY_MS, cts);
+                        await bot.SendTextMessageAsync(upd.CallbackQuery.Message.Chat.Id,
+                            $"Игра окончена\nПобедил: @{gmI.UserNames[0]}\nНачислено: {gmI.AppendCoins} монет");
                         await CoinData.IncCoins(gmI.Ids[0], gmI.AppendCoins);
                         gameList.Remove(gmI);
                         UpdateFile();
@@ -258,20 +349,24 @@ namespace CyberPupsekBot.Games
 
                         gmI.indexUserNames++;
                         if (gmI.indexUserNames >= gmI.UserNames.Count())
-                        { gmI.indexUserNames = 0; }
+                        {
+                            gmI.indexUserNames = 0;
+                        }
+
                         gmI.TurnUsername = gmI.UserNames[gmI.indexUserNames];
                         gmI.indexBullets++;
+
                         if (gmI.indexBullets >= gmI.Bullets.Count())
                         {
                             gmI.indexBullets = 0;
-                            gmI.Bullets = Bullet.CreateBulletPack(6, 1);
-                            Thread.Sleep(5000);
+                            gmI.Bullets = Bullet.CreateBulletPack(CHAMBER_SIZE, REAL_BULLETS_COUNT);
+                            await Task.Delay(RELOAD_DELAY_MS, cts);
                             await bot.SendTextMessageAsync(upd.CallbackQuery.Message.Chat.Id, "Револьвер перезаряжен, \n\nпродолжайте стрелять...");
-                            Thread.Sleep(2000);
+                            await Task.Delay(RELOAD_MESSAGE_DELAY_MS, cts);
                         }
 
                         InlineKeyboardMarkup markup = new InlineKeyboardMarkup(keyboardGame);
-                        var mes = await bot.SendTextMessageAsync(gm.GameId, "Очередь игрока: @" + gmI.TurnUsername, replyMarkup: markup, cancellationToken: cts);
+                        var mes = await bot.SendTextMessageAsync(gm.GameId, $"Очередь игрока: @{gmI.TurnUsername}", replyMarkup: markup, cancellationToken: cts);
                         gmI.RootMessageId = mes.MessageId;
                         UpdateFile();
                     }
